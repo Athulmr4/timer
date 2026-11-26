@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0a0a0c" />
+  <title>24 Hour Countdown · Resurrect</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <button
+    id="settings-toggle"
+    class="settings-toggle"
+    type="button"
+    aria-label="Toggle timer controls"
+    aria-expanded="false"
+    aria-controls="timer-controls"
+  >
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+      <path
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"
+      />
+      <path
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        d="M19.4 13.5a7.8 7.8 0 0 0 0-3l1.9-1.4-2-3.4-2.2.9a7.8 7.8 0 0 0-2.6-1.5L14.2 2h-4l-.3 2.1a7.8 7.8 0 0 0-2.6 1.5l-2.2-.9-2 3.4L5 9.5a7.8 7.8 0 0 0 0 3l-1.9 1.4 2 3.4 2.2-.9a7.8 7.8 0 0 0 2.6 1.5l.3 2.1h4l.3-2.1a7.8 7.8 0 0 0 2.6-1.5l2.2.9 2-3.4-1.9-1.4Z"
+      />
+    </svg>
+  </button>
+
+  <main class="page">
+    <h1 class="sr-only">Resurrect 24 Hour Countdown</h1>
+
+    <div class="hero">
+      <section class="timer-section" aria-label="Countdown timer">
+        <div id="timer-display" class="timer" role="timer" aria-live="off">24:00:00</div>
+
+        <div id="status-row" class="status-row" hidden>
+          <span id="status-dot" class="status-dot" aria-hidden="true"></span>
+          <span id="status-label" class="status-label" role="status" aria-live="polite"></span>
+        </div>
+
+        <p id="connection-message" class="connection-message" role="alert" hidden>
+          Can't reach the server. Retrying…
+        </p>
+
+        <div id="timer-controls" class="controls" hidden>
+          <button id="btn-start" class="btn btn-primary" type="button">Start</button>
+          <button id="btn-pause" class="btn" type="button">Pause</button>
+          <button id="btn-resume" class="btn" type="button">Resume</button>
+          <button id="btn-reset" class="btn btn-quiet" type="button">Reset</button>
+        </div>
+      </section>
+    </div>
+
+    <section id="sponsors" class="sponsors" aria-label="Sponsors">
+      <div class="sponsors-track">
+        <div class="sponsor-group">
+          <div class="sponsor-card">
+            <img src="/assets/sponsor1.png" alt="Campco" width="488" height="374" draggable="false" />
+          </div>
+          <div class="sponsor-card">
+            <img src="/assets/sponsor2.jpeg" alt="Ethnotech Academy" width="1380" height="352" draggable="false" />
+          </div>
+          <div class="sponsor-card">
+            <img src="/assets/sponsor3.png" alt="Buddha's Skill Academy" width="1400" height="461" draggable="false" />
+          </div>
+        </div>
+
+        <div class="sponsor-group" aria-hidden="true">
+          <div class="sponsor-card">
+            <img src="/assets/sponsor1.png" alt="" width="488" height="374" draggable="false" />
+          </div>
+          <div class="sponsor-card">
+            <img src="/assets/sponsor2.jpeg" alt="" width="1380" height="352" draggable="false" />
+          </div>
+          <div class="sponsor-card">
+            <img src="/assets/sponsor3.png" alt="" width="1400" height="461" draggable="false" />
+          </div>
+        </div>
+
+        <div class="sponsor-group" aria-hidden="true">
+          <div class="sponsor-card">
+            <img src="/assets/sponsor1.png" alt="" width="488" height="374" draggable="false" />
+          </div>
+          <div class="sponsor-card">
+            <img src="/assets/sponsor2.jpeg" alt="" width="1380" height="352" draggable="false" />
+          </div>
+          <div class="sponsor-card">
+            <img src="/assets/sponsor3.png" alt="" width="1400" height="461" draggable="false" />
+          </div>
+        </div>
+
+        <div class="sponsor-group" aria-hidden="true">
+          <div class="sponsor-card">
+            <img src="/assets/sponsor1.png" alt="" width="488" height="374" draggable="false" />
+          </div>
+          <div class="sponsor-card">
+            <img src="/assets/sponsor2.jpeg" alt="" width="1380" height="352" draggable="false" />
+          </div>
+          <div class="sponsor-card">
+            <img src="/assets/sponsor3.png" alt="" width="1400" height="461" draggable="false" />
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>
