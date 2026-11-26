@@ -1,136 +1,174 @@
 # 24 Hour Countdown
 
-A lightweight, server-authoritative 24-hour countdown timer. The browser only displays time; all state and restrictions live in MySQL and are enforced by the Node.js server. Closing the laptop, sleeping the device, refreshing, or switching devices never interrupts the countdown.
+A standalone, offline 24-hour countdown timer for Windows. It runs as an Electron desktop app with a small Express server bound to `127.0.0.1`; the browser UI never talks to the internet. Timer state is stored locally in JSON, so the countdown survives closing the app, restarting the laptop, and sleeping or waking the machine.
+
+The dark "Resurrect" design, timer behavior, and sponsor marquee are unchanged from the web version.
+
+## How it works
+
+- Electron starts Express on `127.0.0.1` using an ephemeral port (`port: 0`), then opens a `BrowserWindow` pointed at that local URL.
+- The server remains the source of truth for timer state. The UI polls it and computes the display from `expiresAt` and the server clock; it never decrements a local counter.
+- State is written to `timer-state.json` in Electron's per-user data directory using a temp file plus rename.
+- While the timer is `running`, Electron uses `powerSaveBlocker.start('prevent-app-suspension')` to stop the system from sleeping. The blocker is released on pause, reset, completion, and quit.
+- Only one instance of the app can run at a time.
+- There is no MySQL, cloud service, account, sync, telemetry, or external API.
 
 ## Project structure
 
 ```
 timer/
-├── db.js               # MySQL pool, database/table bootstrap
-├── server.js           # Express app, timer state machine, expiration job
+├── electron/
+│   ├── main.js              # Window, server lifecycle, sleep prevention, security
+│   └── preload.js           # Minimal power-resume bridge
+├── public/
+│   ├── index.html           # Timer, controls, sponsor marquee
+│   ├── styles.css           # Dark Resurrect theme and marquee animation
+│   ├── app.js               # Rendering, polling, controls, clock offset
+│   └── assets/              # Background and sponsor images
+├── test/
+│   ├── timer-store.test.js  # State machine, persistence, corruption recovery
+│   └── server.test.js       # HTTP API and restart persistence
+├── timer-store.js           # JSON-backed timer state machine
+├── server.js                # Express app and startServer()
 ├── package.json
-├── .env.example
-├── .gitignore
-└── public/
-    ├── index.html      # Timer, controls, sponsor marquee
-    ├── styles.css      # Dark Resurrect theme, responsive layout, CSS marquee
-    ├── app.js          # Rendering, polling, controls, clock-offset handling
-    └── assets/
-        ├── background.jpg   # Resurrect background (title-safe layout)
-        ├── sponsor1.png     # Campco (trimmed, transparent)
-        ├── sponsor2.jpeg    # Ethnotech Academy
-        └── sponsor3.png     # Buddha's Skill Academy (converted from PDF, trimmed)
+└── .github/workflows/build-windows.yml
 ```
 
-The original uploaded files (`background_image.jpg`, `sponsor1.png`, `sponsor2.jpeg`, `sponsor3.pdf`) are kept in the project root untouched. The browser-ready copies live in `public/assets/`.
+The original uploads (`background_image.jpg`, `sponsor1.png`, `sponsor2.jpeg`, `sponsor3.pdf`) remain in the project root. The app uses the browser-ready copies in `public/assets/`.
 
-## Background and sponsor assets
+## Requirements
 
-- The background uses `background-size: cover` on landscape screens, with the timer placed below the "Resurrect" title so nothing overlaps it. On portrait screens the image is scaled to 180% width and faded into the page background, keeping the full title visible with the gear icon moved below it.
-- Sponsor logos scroll continuously from left to right using a single CSS `transform` animation. The sequence is rendered in four identical groups and the track translates by exactly one group width, so the strip remains fully covered at every point in the loop, including the reset. The animation is independent of timer state.
-- Sponsor images sit on light cards. Original aspect ratios are preserved with `object-fit: contain`; no stretching.
-- To replace a sponsor, drop a new image into `public/assets/` and update the matching `<img>` in `public/index.html` (four copies, since the strip is rendered four times). Keep the `width`/`height` attributes in sync with the file's intrinsic size.
-- Sponsor 3 arrived as a PDF; it was rendered to PNG, trimmed to its content, and saved as `public/assets/sponsor3.png`. Sponsor 1's transparent margins were trimmed. Sponsor 2 was copied as-is because its near-white background matches the sponsor card.
+- End users: Windows 10 or 11, x64.
+- Development: Node.js 20 or newer and npm.
+- The Windows installer is built on GitHub Actions (`windows-latest`). Building it locally on macOS is not supported by this project's workflow.
 
-## Technologies
+## Development
 
-- Node.js 18+ and Express 5
-- MySQL 8+ (`mysql2`), InnoDB
-- Vanilla HTML, CSS, and JavaScript
-- No frontend build step, no frameworks, no WebSockets, no external APIs
+Install dependencies:
 
-## Run locally
+```bash
+npm install
+```
 
-Prerequisites: Node.js 18+ and a running MySQL server.
+Run the web version (useful for UI work):
 
-1. Install dependencies:
+```bash
+npm start
+```
 
-   ```bash
-   npm install
-   ```
+Open <http://127.0.0.1:3000>. Web-mode state is stored in `.data/timer-state.json`.
 
-2. Configure the database connection:
+Run the desktop app:
 
-   ```bash
-   cp .env.example .env
-   ```
+```bash
+npm run electron
+```
 
-   Edit `.env` if your MySQL credentials differ.
+Run the automated tests:
 
-3. Start the app:
+```bash
+npm test
+```
 
-   ```bash
-   npm start
-   ```
+The tests use Node's built-in test runner and temporary directories. They cover the timer state machine, invalid transitions, expiry, corrupt-file recovery, the HTTP API, security headers, and persistence across a server restart.
 
-4. Open <http://localhost:3000>.
+## Build the Windows installer
 
-The app creates the `countdown_timer` database, the `timer_state` table, and the single timer row automatically on first start. The database user needs permission to create a database; alternatively, create the database in advance and it will only create the table.
+The workflow in `.github/workflows/build-windows.yml` runs on pushes to `main`, tags matching `v*`, and manual dispatch. It runs the tests, builds an NSIS installer for Windows x64, and uploads it as a workflow artifact.
 
-For development with auto-restart: `npm run dev`.
+1. Push the repository to GitHub.
+2. Open **Actions → Build Windows installer → Run workflow** (or push to `main`).
+3. Download `24-Hour-Countdown-Windows-x64` from the completed run.
+4. Run `24-Hour-Countdown-Setup-<version>.exe` on the Windows laptop.
 
-## Environment variables
+The installer is unsigned. Windows SmartScreen may show a warning until the app is code-signed; choose **More info → Run anyway** after verifying the download came from this repository.
 
-| Variable      | Default           | Purpose                          |
-| ------------- | ----------------- | -------------------------------- |
-| `PORT`        | `3000`            | HTTP port                        |
-| `DB_HOST`     | `127.0.0.1`       | MySQL host                       |
-| `DB_PORT`     | `3306`            | MySQL port                       |
-| `DB_USER`     | `root`            | MySQL user                       |
-| `DB_PASSWORD` | empty             | MySQL password                   |
-| `DB_NAME`     | `countdown_timer` | Database name (letters, digits, underscores) |
+To build locally on a Windows machine:
 
-## How the timer works
+```bash
+npm ci
+npm test
+npm run dist:win
+```
 
-- One row in `timer_state` (`id = 1`) holds `status`, `duration_ms`, `started_at_ms`, `expires_at_ms`, and `remaining_ms`. Times are stored as UTC epoch milliseconds, so server timezone settings do not matter.
-- `GET /api/timer` returns the state plus the server's current time. For a running timer, remaining time is computed as `expires_at_ms - server_now`.
-- Start, pause, resume, and reset are atomic, row-locked transactions. Invalid transitions return HTTP 409 and the current state, so two devices cannot start, pause, or resume the same timer twice.
-- A server-side check every 15 seconds marks expired timers as `completed`. The same check runs on startup and on every read/write, so expiry is correct even if the server was restarted.
-- The browser recomputes the display from `expires_at_ms` and a server-clock offset; it never decrements a counter. It refreshes every 500 ms for smooth display and polls the server every 5 seconds for synchronization. Polling pauses while the tab is hidden and refreshes immediately when the tab becomes visible again.
-- The timer cannot be started from `paused` (use Resume) or `completed` (Start is rejected). Reset returns to a ready 24:00:00 state without starting.
-- There is no heading above the timer; the "Resurrect" title comes from the background. The status badge is hidden in the ready state and appears only while running, paused, or completed.
+The installer is written to `release/`.
 
-### API
+## Where data lives
+
+On Windows, the app stores state at:
+
+```
+%APPDATA%\24 Hour Countdown\timer-state.json
+```
+
+On macOS during development:
+
+```
+~/Library/Application Support/24 Hour Countdown/timer-state.json
+```
+
+The JSON file contains `status`, `durationMs`, `startedAt`, `expiresAt`, `remainingMs`, and `updatedAt`. Times are UTC epoch milliseconds. If the file is missing, it is created. If it is unreadable or corrupt, the app backs it up as `timer-state.json.corrupt-<timestamp>` and starts fresh in the ready state.
+
+To start over manually, quit the app and delete `timer-state.json`. Uninstalling the app does not delete this file by default.
+
+`TIMER_DATA_FILE` can override the state path for testing or advanced use.
+
+## Timer behavior
+
+- Starts at `24:00:00` in the `idle` state.
+- Start only works from `idle`; pause only from `running`; resume only from `paused`; reset always returns to idle at `24:00:00`.
+- A completed timer cannot be started or resumed. Reset is the only way back.
+- Expiry is checked on startup, on every read/write, and every 15 seconds by the server.
+- Remaining time is always computed from timestamps, so clock-based countdowns remain correct across app restarts and sleep/wake.
+- The status badge is hidden in the ready state and shown for running, paused, and completed.
+- The sponsor marquee is presentation-only and runs independently of timer state.
+
+## API
+
+The API is local-only and is used by the desktop UI.
 
 | Method | Path                 | Description                              |
 | ------ | -------------------- | ---------------------------------------- |
-| GET    | `/api/timer`         | Current timer state                      |
+| GET    | `/api/timer`         | Current timer state and server time      |
 | POST   | `/api/timer/start`   | Start a ready timer                      |
 | POST   | `/api/timer/pause`   | Pause a running timer                    |
 | POST   | `/api/timer/resume`  | Resume a paused timer                    |
 | POST   | `/api/timer/reset`   | Restore 24:00:00 in the ready state      |
-| GET    | `/api/health`        | Health check with database verification  |
+| GET    | `/api/health`        | Health check                             |
 
-## Testing performed
+Invalid transitions return HTTP 409 with the current state. Unknown actions return 404.
 
-Verified against a local MySQL instance and headless Chrome:
+## Security
 
-- Initial 24:00:00 display with no heading and no ready badge, controls hidden by default, gear toggles them
-- Background title stays clear of the timer and gear on desktop, portrait, small-phone, and landscape-phone viewports
-- All three sponsor logos load, the four-group marquee loops left-to-right without gaps across multiple full cycles, and it keeps running through start, pause, reset, and completion
-- Start, pause (frozen), resume, reset
-- Refresh and new-tab restore the correct remaining time
-- Two tabs: pause/resume/reset propagate through polling
-- Concurrent start requests: exactly one succeeds, the rest receive 409
-- Forced expiry displays 00:00:00 / Completed; start and resume are rejected
-- Scheduled expiration marks the row completed without any client requests
-- Server restart preserves state and the countdown continues
-- Sponsor strip remains animated and independent of timer state
-- No browser console errors
+- Express binds only to `127.0.0.1`, never to all interfaces.
+- Requests must use a loopback `Host` header and, when present, a matching loopback `Origin`, which blocks DNS-rebinding and cross-site requests.
+- `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`.
+- The preload exposes only `onPowerResume(callback)`.
+- Navigation is restricted to the app's own origin; new windows and webviews are denied.
+- All permission requests are denied.
+- Responses include a restrictive Content Security Policy and related security headers.
+- The app loads no remote content and makes no external requests.
 
-## Deployment
+## Validation performed
 
-Any Node.js host with a MySQL database works (Render, Railway, Fly.io, a VPS, etc.).
+- `npm test` passes (16 tests) on Node.js 26 / macOS. Coverage includes state transitions, expiry, persistence, corrupt-file recovery, the HTTP API, security headers, and cross-origin/host rejection.
+- The Electron app was launched both from source and as a packaged macOS build. The UI loaded its local assets, start/pause/resume/reset worked, the state file was created, and sleep prevention was enabled only while the timer was running.
+- Not yet performed: a full 24-hour run, real Windows sleep/wake, and installing/running the NSIS installer on Windows.
 
-1. Provision a MySQL database and note its host, port, user, password, and database name.
-2. Set the environment variables from the table above (`DB_NAME` may be pre-created; otherwise grant the user database-creation rights).
-3. Deploy the repository with build command `npm install` and start command `npm start`.
-4. Expose the service over HTTPS. Express serves both the API and the static frontend, so no separate frontend deployment is needed.
-5. Ensure only one shared timer is intended: the app has no login and is designed for a single account/timer.
+## Sleep, shutdown, and limitations
 
-MySQL connections use a pool of 5 per server instance. If you run multiple app instances behind a load balancer, the timer still works because all writes are atomic in the shared database and expiration checks are idempotent.
+- Sleep prevention uses Electron's `prevent-app-suspension`, which prevents the system from sleeping while the timer runs but still allows the display to turn off.
+- Windows can still sleep because of a closed lid, critical battery policy, or a forced sleep. The app cannot override those system policies. Because the timer uses wall-clock timestamps, the remaining time is still correct after wake.
+- The countdown continues across app restarts and power loss as long as the state file is intact.
+- A full 24-hour run and real Windows sleep/wake behavior were not physically tested in this repository. The automated tests cover state transitions, expiry, persistence, and corruption recovery.
+- The Windows installer is built by the GitHub Actions workflow, not locally, and has not been installed on the target laptop from this development machine.
 
-## Notes
+## Icon
 
-- Reset is the only way to return a completed timer to 24:00:00. It never starts the timer automatically; Start must be pressed explicitly.
-- The timer remains the visual focus; the background and sponsors are presentation-only and do not affect timer state.
+The app currently uses Electron's default icon. To use a custom Windows icon, add a 256×256 `.ico` file at `build/icon.ico` and add `"icon": "build/icon.ico"` under `build.win` in `package.json` before rebuilding.
+
+## Assets and sponsors
+
+- Sponsor logos scroll left-to-right using a CSS transform over four identical groups, so the loop has no gap.
+- To replace a sponsor, update the image in `public/assets/` and the matching `<img>` elements in `public/index.html` (four copies). Keep the `width`/`height` attributes in sync with the image's intrinsic size.
+- The background and sponsors are presentation-only and do not affect timer state.

@@ -1,234 +1,233 @@
 'use strict';
 
-require('dotenv').config();
-
 const path = require('path');
 const express = require('express');
-const { initDb, DURATION_MS } = require('./db');
+const { TimerStore, DURATION_MS } = require('./timer-store');
 
-const PORT = Number(process.env.PORT || 3000);
-const EXPIRE_CHECK_MS = 15 * 1000;
+const DEFAULT_EXPIRE_CHECK_MS = 15 * 1000;
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const ACTIONS = new Set(['start', 'pause', 'resume', 'reset']);
 
-const app = express();
-app.disable('x-powered-by');
-app.use(express.json());
-app.use(express.static(path.join(__dirname, 'public')));
+function setSecurityHeaders(req, res, next) {
+  res.set({
+    'Content-Security-Policy': [
+      "default-src 'self'",
+      "script-src 'self'",
+      "style-src 'self'",
+      "img-src 'self' data:",
+      "font-src 'self'",
+      "connect-src 'self'",
+      "object-src 'none'",
+      "base-uri 'none'",
+      "form-action 'none'",
+      "frame-ancestors 'none'",
+      "frame-src 'none'",
+    ].join('; '),
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
+    'Cross-Origin-Opener-Policy': 'same-origin',
+    'Cross-Origin-Resource-Policy': 'same-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  });
+  next();
+}
 
-let pool;
+function requireLocalRequest(req, res, next) {
+  const localPort = req.socket.localPort;
+  const host = String(req.headers.host || '').toLowerCase();
+  const allowedHosts = new Set([
+    `127.0.0.1:${localPort}`,
+    `localhost:${localPort}`,
+    `[::1]:${localPort}`,
+  ]);
 
-function toState(row, serverTime) {
-  let remainingMs = Number(row.remaining_ms);
+  if (!allowedHosts.has(host)) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
 
-  if (row.status === 'running' && row.expires_at_ms != null) {
-    remainingMs = Math.max(0, Number(row.expires_at_ms) - serverTime);
+  const origin = req.headers.origin;
+  if (origin) {
+    try {
+      const parsed = new URL(origin);
+      const originPort = Number(
+        parsed.port || (parsed.protocol === 'https:' ? 443 : 80)
+      );
+      const allowedOriginHosts = new Set(['127.0.0.1', 'localhost', '[::1]']);
+      if (
+        !allowedOriginHosts.has(parsed.hostname.toLowerCase()) ||
+        originPort !== localPort
+      ) {
+        return res.status(403).json({ error: 'Forbidden' });
+      }
+    } catch (err) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+  }
+
+  next();
+}
+
+function createApp(store) {
+  if (!store || typeof store.getState !== 'function') {
+    throw new Error('createApp requires a TimerStore instance');
+  }
+
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(setSecurityHeaders);
+  app.use(requireLocalRequest);
+  app.use(express.json({ limit: '10kb' }));
+
+  app.get('/api/timer', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json(store.getState());
+  });
+
+  app.post('/api/timer/:action', (req, res) => {
+    const action = req.params.action;
+    if (!ACTIONS.has(action)) {
+      return res.status(404).json({ error: 'Unknown timer action' });
+    }
+
+    const state = store[action]();
+    if (!state) {
+      return res.status(409).json({
+        error: 'Invalid timer state transition',
+        state: store.getState(),
+      });
+    }
+
+    res.set('Cache-Control', 'no-store');
+    return res.json(state);
+  });
+
+  app.get('/api/health', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ ok: true, serverTime: Date.now() });
+  });
+
+  app.use('/api', (req, res) => {
+    res.status(404).json({ error: 'Not found' });
+  });
+
+  app.use(
+    express.static(PUBLIC_DIR, {
+      index: 'index.html',
+      setHeaders(res, filePath) {
+        if (/\.(html|js|css)$/.test(filePath)) {
+          res.setHeader('Cache-Control', 'no-cache');
+        }
+      },
+    })
+  );
+
+  app.use((req, res) => {
+    res.status(404).send('Not found');
+  });
+
+  app.use((err, req, res, next) => {
+    if (res.headersSent) return next(err);
+
+    const status = Number(err.status || err.statusCode) || 500;
+    if (status >= 500) console.error('Request failed:', err);
+
+    res.status(status).json({
+      error: status >= 500 ? 'Internal server error' : 'Invalid request',
+    });
+  });
+
+  return app;
+}
+
+async function startServer({
+  dataFile,
+  port = 0,
+  host = '127.0.0.1',
+  expireCheckMs = DEFAULT_EXPIRE_CHECK_MS,
+} = {}) {
+  if (!dataFile) throw new Error('startServer requires a dataFile path');
+
+  const store = new TimerStore(dataFile);
+  const app = createApp(store);
+
+  const server = await new Promise((resolve, reject) => {
+    const instance = app.listen(port, host, () => resolve(instance));
+    instance.once('error', reject);
+  });
+
+  server.on('error', (err) => {
+    console.error('HTTP server error:', err.message);
+  });
+
+  const address = server.address();
+  const actualPort = address && typeof address === 'object' ? address.port : port;
+  const origin = `http://${host}:${actualPort}`;
+
+  const expiryInterval = setInterval(() => {
+    try {
+      store.expireIfNeeded();
+    } catch (err) {
+      console.error('Expiration check failed:', err.message);
+    }
+  }, expireCheckMs);
+  expiryInterval.unref();
+
+  let closed = false;
+  async function close() {
+    if (closed) return;
+    closed = true;
+    clearInterval(expiryInterval);
+
+    await new Promise((resolve) => {
+      const finish = () => resolve();
+      server.close(finish);
+      if (typeof server.closeAllConnections === 'function') {
+        server.closeAllConnections();
+      }
+      const timer = setTimeout(finish, 2000);
+      timer.unref();
+    });
   }
 
   return {
-    status: row.status,
-    durationMs: Number(row.duration_ms),
-    remainingMs,
-    startedAt: row.started_at_ms == null ? null : Number(row.started_at_ms),
-    expiresAt: row.expires_at_ms == null ? null : Number(row.expires_at_ms),
-    serverTime,
+    app,
+    server,
+    store,
+    host,
+    port: actualPort,
+    origin,
+    url: `${origin}/`,
+    close,
   };
 }
 
-async function readState() {
-  const now = Date.now();
+if (require.main === module) {
+  const dataFile = process.env.TIMER_DATA_FILE
+    ? path.resolve(process.env.TIMER_DATA_FILE)
+    : path.join(__dirname, '.data', 'timer-state.json');
+  const port = Number(process.env.PORT || 3000);
 
-  await pool.execute(
-    `UPDATE timer_state
-        SET status = 'completed', remaining_ms = 0
-      WHERE id = 1
-        AND ((status = 'running' AND expires_at_ms <= ?)
-          OR (status = 'paused' AND remaining_ms <= 0))`,
-    [now]
-  );
+  startServer({ dataFile, port, host: '127.0.0.1' })
+    .then((handle) => {
+      console.log(`Countdown timer running at ${handle.url}`);
+      console.log(`Timer state file: ${dataFile}`);
 
-  const [rows] = await pool.query(
-    `SELECT status, duration_ms, started_at_ms, expires_at_ms, remaining_ms
-       FROM timer_state WHERE id = 1`
-  );
+      let shuttingDown = false;
+      const shutdown = async () => {
+        if (shuttingDown) return;
+        shuttingDown = true;
+        await handle.close();
+        process.exit(0);
+      };
 
-  return toState(rows[0], now);
-}
-
-async function withLockedState(fn) {
-  const conn = await pool.getConnection();
-  try {
-    await conn.beginTransaction();
-
-    const [rows] = await conn.query(
-      `SELECT status, duration_ms, started_at_ms, expires_at_ms, remaining_ms
-         FROM timer_state WHERE id = 1 FOR UPDATE`
-    );
-    const row = rows[0];
-    const now = Date.now();
-
-    if (
-      (row.status === 'running' && row.expires_at_ms <= now) ||
-      (row.status === 'paused' && row.remaining_ms <= 0)
-    ) {
-      await conn.execute(
-        `UPDATE timer_state
-            SET status = 'completed', remaining_ms = 0
-          WHERE id = 1`
-      );
-      row.status = 'completed';
-      row.remaining_ms = 0;
-    }
-
-    const applied = await fn(conn, row, now);
-    await conn.commit();
-    return applied ? readState() : null;
-  } catch (err) {
-    await conn.rollback();
-    throw err;
-  } finally {
-    conn.release();
-  }
-}
-
-function conflict(res, state) {
-  return res.status(409).json({ error: 'Invalid timer state transition', state });
-}
-
-const actions = {
-  async start(conn, row, now) {
-    if (row.status !== 'idle') return null;
-
-    const [result] = await conn.execute(
-      `UPDATE timer_state
-          SET status = 'running',
-              started_at_ms = ?,
-              expires_at_ms = ?,
-              remaining_ms = duration_ms
-        WHERE id = 1 AND status = 'idle'`,
-      [now, now + DURATION_MS]
-    );
-
-    return result.affectedRows === 1;
-  },
-
-  async pause(conn, row, now) {
-    if (row.status !== 'running') return null;
-
-    const remainingMs = Math.max(0, Number(row.expires_at_ms) - now);
-    if (remainingMs <= 0) return null;
-
-    const [result] = await conn.execute(
-      `UPDATE timer_state
-          SET status = 'paused', remaining_ms = ?
-        WHERE id = 1 AND status = 'running'`,
-      [remainingMs]
-    );
-
-    return result.affectedRows === 1;
-  },
-
-  async resume(conn, row, now) {
-    if (row.status !== 'paused' || row.remaining_ms <= 0) return null;
-
-    const [result] = await conn.execute(
-      `UPDATE timer_state
-          SET status = 'running',
-              started_at_ms = ?,
-              expires_at_ms = ?,
-              remaining_ms = LEAST(remaining_ms, duration_ms)
-        WHERE id = 1 AND status = 'paused' AND remaining_ms > 0`,
-      [now, now + Number(row.remaining_ms)]
-    );
-
-    return result.affectedRows === 1;
-  },
-
-  async reset(conn) {
-    await conn.execute(
-      `UPDATE timer_state
-          SET status = 'idle',
-              started_at_ms = NULL,
-              expires_at_ms = NULL,
-              remaining_ms = duration_ms
-        WHERE id = 1`
-    );
-
-    return true;
-  },
-};
-
-app.get('/api/timer', async (req, res) => {
-  res.set('Cache-Control', 'no-store');
-  res.json(await readState());
-});
-
-app.post('/api/timer/:action', async (req, res) => {
-  const action = actions[req.params.action];
-  if (!action) return res.status(404).json({ error: 'Unknown timer action' });
-
-  const state = await withLockedState(action);
-  if (!state) return conflict(res, await readState());
-
-  res.set('Cache-Control', 'no-store');
-  return res.json(state);
-});
-
-app.get('/api/health', async (req, res) => {
-  try {
-    await pool.query('SELECT 1');
-    res.json({ ok: true, serverTime: Date.now() });
-  } catch (err) {
-    res.status(503).json({ ok: false, error: 'Database unavailable' });
-  }
-});
-
-app.use('/api', (req, res) => {
-  res.status(404).json({ error: 'Not found' });
-});
-
-app.use((err, req, res, next) => {
-  console.error(err);
-  res.status(500).json({ error: 'Internal server error' });
-});
-
-async function expireRunningTimers() {
-  try {
-    await pool.execute(
-      `UPDATE timer_state
-          SET status = 'completed', remaining_ms = 0
-        WHERE id = 1
-          AND ((status = 'running' AND expires_at_ms <= ?)
-            OR (status = 'paused' AND remaining_ms <= 0))`,
-      [Date.now()]
-    );
-  } catch (err) {
-    console.error('Expiration check failed:', err.message);
-  }
-}
-
-async function main() {
-  pool = await initDb();
-  await expireRunningTimers();
-
-  const expiryInterval = setInterval(expireRunningTimers, EXPIRE_CHECK_MS);
-  expiryInterval.unref();
-
-  const server = app.listen(PORT, () => {
-    console.log(`Countdown timer running at http://localhost:${PORT}`);
-  });
-
-  const shutdown = () => {
-    clearInterval(expiryInterval);
-    server.close(async () => {
-      await pool.end();
-      process.exit(0);
+      process.on('SIGINT', shutdown);
+      process.on('SIGTERM', shutdown);
+    })
+    .catch((err) => {
+      console.error('Failed to start server:', err);
+      process.exit(1);
     });
-  };
-
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
 }
 
-main().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+module.exports = { createApp, startServer, DURATION_MS };

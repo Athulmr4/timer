@@ -1,20 +1,67 @@
 {
   "name": "24-hour-countdown",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "Server-authoritative 24-hour countdown timer with multi-device sync",
-  "main": "server.js",
+  "description": "Offline Windows desktop app with a persistent 24-hour countdown timer",
+  "author": "Athulmr4",
+  "license": "UNLICENSED",
+  "main": "electron/main.js",
   "type": "commonjs",
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch server.js"
+    "dev": "node --watch server.js",
+    "electron": "electron .",
+    "test": "node --test",
+    "pack": "electron-builder --dir",
+    "dist:win": "electron-builder --win nsis --x64 --publish never"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   },
   "dependencies": {
-    "dotenv": "^18.0.10",
-    "express": "^5.3.0",
-    "mysql2": "^3.24.6"
+    "express": "^5.3.0"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.athulmr4.countdown24",
+    "productName": "24 Hour Countdown",
+    "copyright": "Copyright © 2026 Athulmr4",
+    "asar": true,
+    "compression": "maximum",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "electron/**/*",
+      "public/**/*",
+      "server.js",
+      "timer-store.js",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "executableName": "24-Hour-Countdown",
+      "requestedExecutionLevel": "asInvoker",
+      "artifactName": "24-Hour-Countdown-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "24 Hour Countdown",
+      "deleteAppDataOnUninstall": false
+    }
   }
 }

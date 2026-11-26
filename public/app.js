@@ -210,6 +210,14 @@
     poll();
   });
 
+  if (window.desktop && typeof window.desktop.onPowerResume === 'function') {
+    window.desktop.onPowerResume(() => {
+      setConnectionLost(false);
+      render();
+      poll();
+    });
+  }
+
   render();
   setInterval(render, RENDER_INTERVAL_MS);
   poll();
