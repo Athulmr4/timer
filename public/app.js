@@ -6,8 +6,6 @@
 
   const els = {
     display: document.getElementById('timer-display'),
-    statusRow: document.getElementById('status-row'),
-    statusLabel: document.getElementById('status-label'),
     connectionMessage: document.getElementById('connection-message'),
     settingsToggle: document.getElementById('settings-toggle'),
     controls: document.getElementById('timer-controls'),
@@ -15,13 +13,6 @@
     pause: document.getElementById('btn-pause'),
     resume: document.getElementById('btn-resume'),
     reset: document.getElementById('btn-reset'),
-  };
-
-  const STATUS_LABELS = {
-    idle: 'Ready',
-    running: 'Running',
-    paused: 'Paused',
-    completed: 'Completed',
   };
 
   let state = null;
@@ -61,9 +52,6 @@
     const remaining = remainingMs();
 
     els.display.textContent = formatTime(remaining);
-    els.statusRow.hidden = status === 'idle';
-    els.statusLabel.textContent = status === 'idle' ? '' : STATUS_LABELS[status];
-    document.body.dataset.status = status;
 
     els.start.disabled = busy || status !== 'idle';
     els.pause.disabled = busy || status !== 'running';

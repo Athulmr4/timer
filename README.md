@@ -120,7 +120,7 @@ To start over manually, quit the app and delete `timer-state.json`. Uninstalling
 - A completed timer cannot be started or resumed. Reset is the only way back.
 - Expiry is checked on startup, on every read/write, and every 15 seconds by the server.
 - Remaining time is always computed from timestamps, so clock-based countdowns remain correct across app restarts and sleep/wake.
-- The status badge is hidden in the ready state and shown for running, paused, and completed.
+- No status text is shown between the timer and the controls.
 - The sponsor marquee is presentation-only and runs independently of timer state.
 
 ## API

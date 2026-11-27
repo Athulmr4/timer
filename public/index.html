@@ -43,21 +43,16 @@
       <section class="timer-section" aria-label="Countdown timer">
         <div id="timer-display" class="timer" role="timer" aria-live="off">24:00:00</div>
 
-        <div id="status-row" class="status-row" hidden>
-          <span id="status-dot" class="status-dot" aria-hidden="true"></span>
-          <span id="status-label" class="status-label" role="status" aria-live="polite"></span>
-        </div>
-
-        <p id="connection-message" class="connection-message" role="alert" hidden>
-          Can't reach the server. Retrying…
-        </p>
-
         <div id="timer-controls" class="controls" hidden>
           <button id="btn-start" class="btn btn-primary" type="button">Start</button>
           <button id="btn-pause" class="btn" type="button">Pause</button>
           <button id="btn-resume" class="btn" type="button">Resume</button>
           <button id="btn-reset" class="btn btn-quiet" type="button">Reset</button>
         </div>
+
+        <p id="connection-message" class="connection-message" role="alert" hidden>
+          Can't reach the server. Retrying…
+        </p>
       </section>
     </div>
 

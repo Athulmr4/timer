@@ -98,59 +98,6 @@ body {
   white-space: nowrap;
 }
 
-.status-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.55rem;
-  margin-top: clamp(1.1rem, 3vh, 1.75rem);
-  padding: 0.42rem 0.9rem;
-  background: rgba(14, 14, 18, 0.6);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-
-.status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--grey);
-  transition: background-color 150ms ease;
-}
-
-.status-label {
-  font-size: 0.76rem;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.72);
-}
-
-body[data-status="running"] .status-dot {
-  background: var(--green);
-}
-
-body[data-status="paused"] .status-dot {
-  background: var(--amber);
-}
-
-body[data-status="completed"] .status-dot {
-  background: var(--red);
-}
-
-body[data-status="running"] .status-label {
-  color: var(--green);
-}
-
-body[data-status="paused"] .status-label {
-  color: var(--amber);
-}
-
-body[data-status="completed"] .status-label {
-  color: var(--red);
-}
-
 .connection-message {
   margin: 1rem 0 0;
   font-size: 0.85rem;
@@ -360,10 +307,6 @@ body[data-status="completed"] .status-label {
   .page {
     padding-top: max(30vh, 15vw);
     padding-bottom: 1rem;
-  }
-
-  .status-row {
-    margin-top: 0.75rem;
   }
 
   .controls {
